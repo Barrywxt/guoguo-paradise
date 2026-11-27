@@ -7,7 +7,9 @@
 <link rel="icon" href="data:,">
 <title>果果乐园</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+<!-- 字体异步加载：国内网络连不上 Google 时也不能卡住页面，先用系统字体，字体到了自动换上 -->
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Baloo+2:wght@600;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Baloo+2:wght@600;800&display=swap"></noscript>
 <style>
 :root{
   --ink:#23406b; --yellow:#ffc93c; --yellow-deep:#f5a623; --orange:#ff8a2a;
@@ -400,8 +402,9 @@ button{font-family:inherit;cursor:pointer;min-height:36px;}
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.4.1633559619/face_detection.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+<!-- 坐姿检测组件（MediaPipe）不在打开页面时加载：它是普通的同步外链脚本，
+     CDN 连不上时会把后面的主程序一直堵住，整页按钮全部点不动。
+     改为点开坐姿提醒时才动态加载（见 loadPostureLibs）。 -->
 <script>
 (function(){
 "use strict";
@@ -1415,13 +1418,50 @@ function onFaceResults(res){
     $("posturePop").classList.remove("show");
   }
 }
+/* 坐姿检测组件按需加载：打开页面时不加载，谁点开坐姿提醒才去 CDN 取；
+   取不到也只影响坐姿功能，页面其它按钮照常能点。带 15 秒超时，失败后下次打开可重试。 */
+var postureLibsState = 0; /* 0 未加载 1 加载中 2 已就绪 */
+var postureLibsWaiters = [];
+function loadPostureLibs(done){
+  if(typeof FaceDetection !== "undefined" && typeof Camera !== "undefined"){ done(true); return; }
+  postureLibsWaiters.push(done);
+  if(postureLibsState === 1) return;
+  postureLibsState = 1;
+  var urls = [
+    "https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.4.1633559619/face_detection.js",
+    "https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"
+  ];
+  var left = urls.length, failed = false, finished = false;
+  var timer = setTimeout(function(){ finish(false); }, 15000);
+  function finish(ok){
+    if(finished) return; finished = true; clearTimeout(timer);
+    postureLibsState = ok ? 2 : 0;
+    var ws = postureLibsWaiters; postureLibsWaiters = [];
+    ws.forEach(function(f){ f(ok); });
+  }
+  urls.forEach(function(u){
+    var s = document.createElement("script");
+    s.src = u; s.async = true;
+    s.onload = function(){ if(--left === 0) finish(!failed && typeof FaceDetection !== "undefined" && typeof Camera !== "undefined"); };
+    s.onerror = function(){ failed = true; if(--left === 0) finish(false); };
+    document.head.appendChild(s);
+  });
+}
 function startPosture(){
   postureOn = true; reflectPosture();
   unlockAudio(POSTURE_CLIP);
   if(typeof FaceDetection === "undefined" || typeof Camera === "undefined"){
-    setPostureStatus("摄像头检测组件这次没加载出来，请联网后关掉开关再重新打开试试。");
+    setPostureStatus("正在加载摄像头检测组件，马上就好…");
+    loadPostureLibs(function(ok){
+      if(!postureOn) return; /* 加载期间家长又关掉了，就别再开摄像头 */
+      if(!ok){ setPostureStatus("摄像头检测组件这次没加载出来，请联网后关掉开关再重新打开试试。"); return; }
+      initPostureCamera();
+    });
     return;
   }
+  initPostureCamera();
+}
+function initPostureCamera(){
   try{
     if(!faceDet){
       faceDet = new FaceDetection({locateFile: function(f){ return "https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.4.1633559619/" + f; }});
