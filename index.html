@@ -16,10 +16,10 @@
   --shadow:0 10px 24px rgba(35,64,107,.22);
   color-scheme: light;
 }
-*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent; touch-action:manipulation;}
 html,body{height:100%;}
 body{margin:0;font-family:"ZCOOL KuaiLe","Baloo 2","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);overflow:hidden;background:#7ecbf2;}
-button{font-family:inherit;cursor:pointer;min-height:36px;}
+button{font-family:inherit;cursor:pointer;min-height:36px;-webkit-appearance:none;appearance:none;}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
 
 /* ambient blurred backdrop fills letterbox */
@@ -41,11 +41,22 @@ button{font-family:inherit;cursor:pointer;min-height:36px;}
   display:flex;align-items:center;gap:.35em;
 }
 .island .plate .dot{width:.62em;height:.62em;border-radius:50%;background:var(--c,#ff8a2a);flex:none;}
-.island:hover{transform:scale(1.03);}
+/* hover 放大只给鼠标：iPad 上第一下点按会被 Safari 先当成 hover 吞掉，
+   只剩一个白圈/白框、点不动，必须点第二下才触发 click。 */
+@media (hover:hover) and (pointer:fine){
+  .island:hover{transform:scale(1.03);}
+  .island:hover .ring{border-color:rgba(255,255,255,.85);}
+}
 .island.bounce{animation:islandBounce .5s cubic-bezier(.34,1.6,.5,1);}
 @keyframes islandBounce{0%{transform:scale(1)}35%{transform:scale(1.10) rotate(-1.5deg)}65%{transform:scale(.97)}100%{transform:scale(1)}}
 .island .ring{position:absolute;inset:6% 4%;border:4px dashed rgba(255,255,255,.0);border-radius:inherit;pointer-events:none;}
-.island:hover .ring,.island:focus-visible .ring{border-color:rgba(255,255,255,.85);}
+.island:focus-visible .ring{border-color:rgba(255,255,255,.85);}
+/* 触屏上点按也会让按钮拿到焦点，白色的矩形描边就是用户看到的“白框”；
+   触屏设备关掉它，桌面键盘 Tab 的焦点提示保留。 */
+@media (pointer:coarse){
+  .island:focus-visible,.hotspot:focus-visible{outline:none;}
+  .island:focus-visible .ring{border-color:rgba(255,255,255,0);}
+}
 .corner-btn{
   position:absolute;z-index:5;border:none;display:flex;align-items:center;gap:7px;white-space:nowrap;width:auto;
   font-size:clamp(13px,2.2vmin,20px);padding:.5em 1em;border-radius:999px;box-shadow:0 5px 0 rgba(35,64,107,.22),var(--shadow);
@@ -178,7 +189,7 @@ button{font-family:inherit;cursor:pointer;min-height:36px;}
 /* ============ 小熊老师问答 ============ */
 #qaPanel{
   position:absolute;left:50%;transform:translate(-50%,18px);bottom:calc(148px + env(safe-area-inset-bottom));z-index:8;
-  width:min(700px,95vw);max-height:52dvh;overflow:auto;background:rgba(255,255,255,.97);border-radius:26px;
+  width:min(700px,95vw);max-height:52vh;max-height:52dvh;overflow:auto;background:rgba(255,255,255,.97);border-radius:26px;
   box-shadow:0 18px 44px rgba(35,64,107,.35);padding:14px 16px 16px;display:none;
 }
 #qaPanel.show{display:block;animation:qaUp .3s cubic-bezier(.34,1.4,.5,1) forwards;}
@@ -226,7 +237,7 @@ button{font-family:inherit;cursor:pointer;min-height:36px;}
 /* modals */
 .modal{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;background:rgba(24,48,84,.45);padding:18px;}
 .modal.show{display:flex;}
-.modal .card{background:#fff;border-radius:26px;box-shadow:var(--shadow);max-width:430px;width:100%;padding:24px 24px 20px;max-height:88dvh;overflow:auto;}
+.modal .card{background:#fff;border-radius:26px;box-shadow:var(--shadow);max-width:430px;width:100%;padding:24px 24px 20px;max-height:88vh;max-height:88dvh;overflow:auto;}
 .modal h2{margin:0 0 10px;font-size:24px;font-weight:400;}
 .modal p{margin:0 0 14px;font-size:15px;line-height:1.65;color:#41618f;}
 .big-btn{display:block;width:100%;border:none;background:linear-gradient(180deg,#ffd94d,var(--yellow));color:#7a4b00;font-size:19px;border-radius:999px;padding:13px;min-height:54px;box-shadow:0 5px 0 var(--yellow-deep);margin-top:10px;}
@@ -311,7 +322,7 @@ button{font-family:inherit;cursor:pointer;min-height:36px;}
   #bearWrap{right:8px;bottom:calc(62px + env(safe-area-inset-bottom));}
   #bearBtn{width:52px;height:52px;border-width:2px;}
   #bearBubble{max-width:150px;font-size:13px;margin-bottom:14px;padding:8px 10px;}
-  #qaPanel{bottom:calc(66px + env(safe-area-inset-bottom));max-height:64dvh;padding:10px 12px 12px;}
+  #qaPanel{bottom:calc(66px + env(safe-area-inset-bottom));max-height:64vh;max-height:64dvh;padding:10px 12px 12px;}
   #qaPanel .qa-title{font-size:18px;}
   #micBtn{width:60px;height:60px;}
   #micBtn svg{width:28px;height:28px;}
@@ -890,7 +901,8 @@ document.querySelectorAll(".island").forEach(function(btn){
     var r = btn.getBoundingClientRect();
     burstStars(r.left + r.width/2, r.top + r.height/2, 9);
     var id = btn.getAttribute("data-mod");
-    setTimeout(function(){ openModule(id); }, 430);
+    try{ btn.blur(); }catch(e){} /* 点完松开焦点，别让白色焦点框留在岛上 */
+    setTimeout(function(){ openModule(id); }, 300);
   });
 });
 
@@ -1281,7 +1293,10 @@ function simplifyAnswer(raw){
   if(!raw) return "";
   var t = String(raw).replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
   t = t.replace(/（[^）]*）/g, "").replace(/\([^)]*\)/g, "");
-  var parts = t.split(/(?<=[。！？])/).map(function(s){ return s.trim(); }).filter(function(s){ return s.length > 3; });
+  /* 按句切分不能用正则后行断言 (?<=…)：iOS 16.4 以下的 Safari 不认识这个语法，
+     会让整段主程序在解析阶段就报错、全页按钮一个都点不动（点下去只有个白框）。
+     改成先给句末标点加换行再 split，老 iPad 也能跑。 */
+  var parts = t.replace(/([。！？])/g, "$1\n").split("\n").map(function(s){ return s.trim(); }).filter(function(s){ return s.length > 3; });
   var out = "";
   for(var i=0;i<parts.length && i<2;i++){
     if((out + parts[i]).length > 85) break;
